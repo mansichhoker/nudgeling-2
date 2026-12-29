@@ -1,0 +1,52 @@
+import { set, useApp, useNow } from '../app/store.ts'
+import * as r from '../app/rules.ts'
+import { clockFace, now } from '../app/time.ts'
+import { Button, Page, Stage } from '../ui/kit.tsx'
+import { unlock } from '../ui/sounds.ts'
+
+const AROUND = 2 * Math.PI * 128
+
+export function Focus() {
+  const timer = useApp((s) => (s.timer?.kind === 'focus' || s.timer?.kind === 'break' ? s.timer : null))
+  const one = useApp((s) => r.firstOpen(s, now())?.title)
+  const running = r.isRunning(timer)
+  const t = useNow(running)
+  const total = (timer?.minutes ?? 25) * 60_000
+  const left = timer ? r.leftOf(timer, t) : total
+  const rest = timer?.kind === 'break'
+  const main = () => {
+    unlock()
+    const at = now()
+    set((s) => (!timer ? r.startTimer(s, at, 'focus', 25) : running ? r.pauseTimer(s, at) : r.resumeTimer(s, at)))
+  }
+  const sub = rest ? 'Look out of the window. Drink something.' : one ? `One thing: ${one[0].toLowerCase()}${one.slice(1)}.` : 'One thing at a time.'
+  return (
+    <Page scene="focus" title={rest ? 'Little break' : 'Focus time'} name={timer ? `${clockFace(left)} ${rest ? 'break' : 'focus'}` : 'Focus time'} sub={sub} biscuit={running ? (rest ? { mood: 'joy' } : { pose: 'lie', mood: 'asleep' }) : { mood: 'happy' }}>
+      <div className="ring" role="timer" aria-label={`${clockFace(left)} left`}>
+        <svg viewBox="0 0 270 270" aria-hidden="true">
+          <circle className="ring-back" cx="135" cy="135" r="128" />
+          <circle className="ring-go" cx="135" cy="135" r="128" strokeDasharray={AROUND} strokeDashoffset={-AROUND * (1 - left / total)} data-on={timer !== null || undefined} />
+        </svg>
+        <span className="fraunces">{clockFace(left)}</span>
+      </div>
+      <Stage />
+      <Button onClick={main}>{!timer ? 'Start' : running ? 'Pause' : 'Go on'}</Button>
+      <div className="pair gap-12">
+        <Button look="paper" className="btn-small" onClick={() => set(r.clearTimer)}>
+          Reset
+        </Button>
+        <Button
+          look="paper"
+          className="btn-small"
+          onClick={() => {
+            unlock()
+            set((s) => r.startTimer(s, now(), 'break', 5))
+          }}
+          aria-label="Five minute break"
+        >
+          Break 5
+        </Button>
+      </div>
+    </Page>
+  )
+}

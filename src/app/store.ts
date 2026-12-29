@@ -1,0 +1,127 @@
+import { useSyncExternalStore } from 'react'
+import { clean, fresh, sample, type State, type Timer } from './state.ts'
+import { arrive, timeUp } from './rules.ts'
+import { dayOf, now, setAhead } from './time.ts'
+
+/** The sample day of the design lives apart from real use: open the site with ?demo. */
+export const DEMO = new URLSearchParams(location.search).has('demo')
+const KEY = DEMO ? 'nudgeling2.demo' : 'nudgeling2'
+
+let saving = true
+/** False when the browser refuses to keep anything, for example in some private windows. */
+export const isSaving = () => saving
+
+function read(): State {
+  const today = dayOf(Date.now())
+  try {
+    const saved = localStorage.getItem(KEY)
+    if (saved) {
+      const s = clean(JSON.parse(saved), today)
+      if (DEMO) setAhead(s.ahead)
+      return arrive(s, now())
+    }
+  } catch {
+    // unreadable: begin again, as if new
+  }
+  return DEMO ? sample(today) : fresh(today)
+}
+
+function write(s: State) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s))
+    saving = true
+  } catch {
+    saving = false
+  }
+}
+
+let state = read()
+write(state)
+
+const listeners = new Set<() => void>()
+const subscribe = (f: () => void) => {
+  listeners.add(f)
+  return () => listeners.delete(f)
+}
+
+export const get = () => state
+
+export function set(change: (s: State) => State) {
+  const next = change(state)
+  if (next === state) return
+  state = next
+  write(state)
+  for (const f of listeners) f()
+}
+
+/** A part of the state, for a component. `pick` returns something that is already in it. */
+export const useApp = <T,>(pick: (s: State) => T): T => useSyncExternalStore(subscribe, () => pick(state))
+
+/** Another tab changed something: this one follows. */
+addEventListener('storage', (e) => {
+  if (e.key !== KEY || !e.newValue) return
+  try {
+    state = clean(JSON.parse(e.newValue), dayOf(now()))
+    for (const f of listeners) f()
+  } catch {
+    // half written: the next one will be whole
+  }
+})
+
+/* ---------- the clock ---------- */
+
+const ticks = new Set<() => void>()
+let beat = Math.floor(now() / 250)
+const ended = new Set<(t: Timer) => void>()
+
+/** Called when a timer has just run out, on any screen. */
+export const onTimeUp = (f: (t: Timer) => void) => {
+  ended.add(f)
+  return () => void ended.delete(f)
+}
+
+function look() {
+  const { state: next, ended: timer } = timeUp(state, now())
+  if (timer) {
+    // How long ago it ended decides whether to make a sound: nobody wants yesterday's bell.
+    set(() => next)
+    for (const f of ended) f(timer)
+  }
+  beat = Math.floor(now() / 250)
+  for (const f of ticks) f()
+}
+setInterval(look, 250)
+document.addEventListener('visibilitychange', () => !document.hidden && look())
+
+/** The time, moving on four times a second while someone is looking at it. */
+export function useNow(moving = true): number {
+  const at = useSyncExternalStore(
+    (f) => {
+      if (!moving) return () => {}
+      ticks.add(f)
+      return () => ticks.delete(f)
+    },
+    () => (moving ? beat : 0),
+  )
+  return at === 0 ? now() : at * 250
+}
+
+/* ---------- a new day, and the demo ---------- */
+
+/** Turns the page to a new day. Answers whether anything changed. */
+export function newDay(): boolean {
+  const before = state
+  set((s) => arrive(s, now()))
+  return before !== state
+}
+
+export function jumpDays(days: number) {
+  const ahead = get().ahead + days * 86_400_000
+  setAhead(ahead)
+  set((s) => arrive({ ...s, ahead }, now()))
+}
+
+export function startOver() {
+  setAhead(0)
+  set(() => (DEMO ? sample(dayOf(Date.now())) : fresh(dayOf(Date.now()))))
+}

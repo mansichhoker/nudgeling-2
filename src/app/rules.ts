@@ -1,0 +1,272 @@
+import { dayOf, daysBetween } from './time.ts'
+import { suggest } from './steps.ts'
+import { LIMITS, habit, newId, task, type DayLog, type Habit, type Level, type Start, type State, type Task, type Thought, type Timer, type TimerKind } from './state.ts'
+import type { Why } from './stuck.ts'
+import type { Seat } from './together.ts'
+
+/** Every rule of the app, as plain functions from one state to the next. No screen, no storage. */
+
+export const ROOM: Record<Level, number> = { low: 3, okay: 5, high: 8 }
+export const AWAY = 3
+export const KENNEL = 12
+const MIN = 60_000
+
+/* ---------- days ---------- */
+
+/** Opening the app. A new day clears nothing except what belongs to one day only. */
+export function arrive(s: State, t: number): State {
+  const today = dayOf(t)
+  if (s.seen === today) return s
+  const away = daysBetween(s.seen, today)
+  return {
+    ...s,
+    seen: today,
+    back: s.back || (s.met && away >= AWAY),
+    start: null,
+    timer: s.timer?.kind === 'start' ? null : s.timer,
+  }
+}
+
+export const energyToday = (s: State, t: number): Level | null => (s.energy?.day === dayOf(t) ? s.energy.level : null)
+
+export const chooseEnergy = (s: State, t: number, level: Level): State => ({ ...s, energy: { day: dayOf(t), level }, back: false })
+
+/* ---------- today ---------- */
+
+export const isDone = (x: Task, today: string) => x.done === today
+const awake = (x: Task, today: string) => (x.done === null || x.done === today) && (x.rests === null || x.rests <= today)
+
+/** A task that is for today or the next two days comes first. A day that has passed says nothing. */
+const soon = (x: Task, today: string) => {
+  if (!x.by) return false
+  const n = daysBetween(today, x.by)
+  return n >= 0 && n <= 2
+}
+
+export function todayList(s: State, t: number): { list: Task[]; resting: Task[] } {
+  const today = dayOf(t)
+  const room = ROOM[energyToday(s, t) ?? 'okay']
+  const up = s.tasks.filter((x) => awake(x, today))
+  const order = [...up.filter((x) => soon(x, today)), ...up.filter((x) => !soon(x, today))]
+  const list = order.slice(0, room)
+  const resting = [...order.slice(room), ...s.tasks.filter((x) => x.done === null && x.rests !== null && x.rests > today)]
+  return { list, resting }
+}
+
+export const findTask = (s: State, id: string | undefined | null) => s.tasks.find((x) => x.id === id) ?? null
+export const firstOpen = (s: State, t: number) => todayList(s, t).list.find((x) => !isDone(x, dayOf(t))) ?? null
+
+/** The step to show: the one saved, or one that fits the words. */
+export const stepOf = (x: Task) => x.steps[x.at] ?? suggest(x.title)[0]
+
+/* ---------- tasks ---------- */
+
+export type Draft = { title: string; note?: string; steps?: string[]; by?: string | null; fine?: boolean }
+
+const tidySteps = (steps: string[] | undefined) => (steps ?? []).map((x) => x.trim().slice(0, LIMITS.step)).filter(Boolean).slice(0, LIMITS.steps)
+
+export function addTasks(s: State, drafts: Draft[], front = true): { state: State; ids: string[] } {
+  const made = drafts
+    .filter((d) => d.title.trim())
+    .map((d) => {
+      const title = d.title.trim().slice(0, LIMITS.title)
+      const steps = tidySteps(d.steps)
+      return task(title, { note: (d.note ?? '').trim().slice(0, LIMITS.note), steps: steps.length ? steps : suggest(title), by: d.by ?? null, fine: d.fine === true })
+    })
+  return { state: { ...s, tasks: front ? [...made, ...s.tasks] : [...s.tasks, ...made] }, ids: made.map((x) => x.id) }
+}
+
+const change = (s: State, id: string, edit: (x: Task) => Task): State => ({ ...s, tasks: s.tasks.map((x) => (x.id === id ? edit(x) : x)) })
+
+export function editTask(s: State, id: string, d: Draft): State {
+  return change(s, id, (x) => {
+    const title = d.title.trim().slice(0, LIMITS.title) || x.title
+    const given = tidySteps(d.steps)
+    // Steps that Biscuit suggested for the old words are suggested again for the new ones.
+    const untouched = given.length === 0 || (title !== x.title && given.join('|') === suggest(x.title).join('|'))
+    const steps = untouched ? suggest(title) : given
+    return { ...x, title, note: (d.note ?? x.note).trim().slice(0, LIMITS.note), steps, at: Math.min(x.at, steps.length - 1), by: d.by === undefined ? x.by : d.by, fine: d.fine ?? x.fine }
+  })
+}
+
+/** Takes a task away and returns the way to put back only that. */
+export function removeTask(s: State, id: string): { state: State; undo: (s: State) => State } {
+  const i = s.tasks.findIndex((x) => x.id === id)
+  const gone = s.tasks[i]
+  const start = s.start?.task === id ? s.start : null
+  const state = { ...s, tasks: s.tasks.filter((x) => x.id !== id), start: start ? null : s.start, timer: start && s.timer?.kind === 'start' ? null : s.timer }
+  return { state, undo: (now) => (!gone || findTask(now, id) ? now : { ...now, tasks: [...now.tasks.slice(0, i), gone, ...now.tasks.slice(i)] }) }
+}
+
+export function tick(s: State, t: number, id: string): State {
+  const today = dayOf(t)
+  const x = findTask(s, id)
+  if (!x || isDone(x, today)) return s
+  const next = change(s, id, (y) => ({ ...y, done: today }))
+  return log(s.start?.task === id ? endStart(next) : next, t, (d) => ({ ...d, done: d.done + 1, things: d.things.includes(x.title) ? d.things : [...d.things, x.title] }))
+}
+
+export function untick(s: State, t: number, id: string): State {
+  const x = findTask(s, id)
+  if (!x || !isDone(x, dayOf(t))) return s
+  const boned = s.boned.day === dayOf(t) && s.boned.ids.includes(id)
+  return log(change(s, id, (y) => ({ ...y, done: null })), t, (d) => ({ ...d, done: Math.max(0, d.done - 1), things: boned ? d.things : d.things.filter((w) => w !== x.title) }))
+}
+
+export const restUntil = (s: State, id: string, day: string | null): State => change(s, id, (x) => ({ ...x, rests: day }))
+export const tieTo = (s: State, id: string, moment: string | null): State => change(s, id, (x) => ({ ...x, moment }))
+export const setSteps = (s: State, id: string, steps: string[]): State => change(s, id, (x) => ({ ...x, steps: tidySteps(steps), at: 0 }))
+
+/** Brings a resting task into today, at the top. */
+export function wake(s: State, id: string): State {
+  const x = findTask(s, id)
+  return x ? { ...s, tasks: [{ ...x, rests: null }, ...s.tasks.filter((y) => y.id !== id)] } : s
+}
+
+/* ---------- just two minutes ---------- */
+
+export const runningTimer = (kind: TimerKind, minutes: number, t: number): Timer => ({ kind, minutes, endsAt: t + minutes * MIN, left: null })
+
+export const hasBone = (s: State, t: number, id: string) => s.boned.day === dayOf(t) && s.boned.ids.includes(id)
+
+/** Starting gives the bone, at once. One bone for each task and day. */
+export function begin(s: State, t: number, id: string, step: string, why: Why | null = null): State {
+  const x = findTask(s, id)
+  if (!x) return s
+  const today = dayOf(t)
+  const first = !hasBone(s, t, id)
+  const start: Start = { task: id, step, day: today, over: false, bone: first, why }
+  const next: State = {
+    ...s,
+    met: true,
+    start,
+    timer: runningTimer('start', 2, t),
+    seat: null,
+    bones: s.bones + (first ? 1 : 0),
+    boned: { day: today, ids: first ? [...(s.boned.day === today ? s.boned.ids : []), id] : s.boned.ids },
+    helped: why ? { ...s.helped, [why]: (s.helped[why] ?? 0) + 1 } : s.helped,
+  }
+  return log(next, t, (d) => ({ ...d, starts: d.starts + 1, things: d.things.includes(x.title) ? d.things : [...d.things, x.title] }))
+}
+
+/** The two minutes are over, or the step was quicker than that. */
+export const stepDone = (s: State): State =>
+  s.start ? { ...s, start: { ...s.start, over: true }, timer: s.timer?.kind === 'start' ? null : s.timer } : s
+
+export const nextStep = (s: State, id: string): string | null => {
+  const x = findTask(s, id)
+  return x?.steps[x.at + 1] ?? null
+}
+
+/** On to the next tiny step, for another two minutes. A step that helped someone in stays where it is. */
+export function keepGoing(s: State, t: number): State {
+  if (!s.start) return s
+  const x = findTask(s, s.start.task)
+  if (!x) return endStart(s)
+  const at = s.start.why ? x.at : Math.min(x.at + 1, Math.max(0, x.steps.length - 1))
+  const moved = change(s, x.id, (y) => ({ ...y, at }))
+  return { ...moved, start: { ...s.start, step: x.steps[at] ?? stepOf(x), over: false, bone: false, why: null }, timer: runningTimer('start', 2, t) }
+}
+
+/** Stopping is fine. The next time begins with the next step. */
+export function stopHere(s: State): State {
+  const st = s.start
+  if (!st) return s
+  const x = findTask(s, st.task)
+  const moved = x && st.over && !st.why && x.at < x.steps.length - 1 ? change(s, x.id, (y) => ({ ...y, at: y.at + 1 })) : s
+  return endStart(moved)
+}
+
+export const endStart = (s: State): State => ({ ...s, start: null, timer: s.timer?.kind === 'start' ? null : s.timer })
+
+/* ---------- timers ---------- */
+
+export const leftOf = (x: Timer | null, t: number) => (!x ? 0 : x.endsAt === null ? (x.left ?? 0) : Math.max(0, x.endsAt - t))
+export const isRunning = (x: Timer | null) => x !== null && x.endsAt !== null
+
+export const startTimer = (s: State, t: number, kind: TimerKind, minutes: number): State => ({ ...(s.start ? endStart(s) : s), seat: null, timer: runningTimer(kind, minutes, t) })
+
+export const pauseTimer = (s: State, t: number): State => (s.timer?.endsAt ? { ...s, timer: { ...s.timer, left: leftOf(s.timer, t), endsAt: null } } : s)
+
+export const resumeTimer = (s: State, t: number): State => (s.timer && s.timer.left !== null ? { ...s, timer: { ...s.timer, endsAt: t + s.timer.left, left: null } } : s)
+
+export const clearTimer = (s: State): State => ({ ...s, timer: null, seat: null })
+
+/** Called often: when a timer has run out, it is written down once and handed back. */
+export function timeUp(s: State, t: number): { state: State; ended: Timer | null } {
+  const x = s.timer
+  if (!x?.endsAt || x.endsAt > t) return { state: s, ended: null }
+  // Minutes belong to the day they ended on. Someone who closed the app long ago gets them too.
+  const at = x.endsAt
+  const minutes = s.seat ? Math.min(x.minutes, s.seat.minutes) : x.minutes
+  const logged = x.kind === 'break' ? s : log(s, at, (d) => ({ ...d, minutes: d.minutes + minutes }))
+  const done = x.kind === 'start' && logged.start ? { ...logged, start: { ...logged.start, over: true } } : logged
+  return { state: { ...done, timer: null, seat: null }, ended: x }
+}
+
+/** Sitting down with a friend: the clock ends when theirs does, however late we are. */
+export function sitDown(s: State, t: number, seat: Seat): State {
+  const left = seat.endsAt - t
+  if (left <= 0) return s
+  return { ...(s.start ? endStart(s) : s), seat, timer: { kind: 'buddy', minutes: Math.max(1, Math.min(seat.minutes, Math.round(left / MIN))), endsAt: seat.endsAt, left: null } }
+}
+
+/* ---------- thoughts, habits, notes ---------- */
+
+export function park(s: State, words: string[]): State {
+  const made: Thought[] = words.map((w) => w.trim().slice(0, LIMITS.thought)).filter(Boolean).map((text) => ({ id: newId(), text }))
+  return made.length ? { ...s, thoughts: [...made, ...s.thoughts] } : s
+}
+
+export function dropThought(s: State, id: string): { state: State; undo: (s: State) => State } {
+  const i = s.thoughts.findIndex((x) => x.id === id)
+  const gone = s.thoughts[i]
+  return {
+    state: { ...s, thoughts: s.thoughts.filter((x) => x.id !== id) },
+    undo: (now) => (!gone || now.thoughts.some((x) => x.id === id) ? now : { ...now, thoughts: [...now.thoughts.slice(0, i), gone, ...now.thoughts.slice(i)] }),
+  }
+}
+
+export function addHabit(s: State, name: string, fine = false): State {
+  const clean = name.trim().slice(0, LIMITS.habit)
+  return clean ? { ...s, habits: [...s.habits, habit(clean, { fine })] } : s
+}
+
+export function tapHabit(s: State, t: number, id: string): State {
+  const today = dayOf(t)
+  return { ...s, habits: s.habits.map((h): Habit => (h.id !== id ? h : h.done === today ? { ...h, done: null, times: Math.max(0, h.times - 1) } : { ...h, done: today, times: h.times + 1 })) }
+}
+
+export function removeHabit(s: State, id: string): { state: State; undo: (s: State) => State } {
+  const i = s.habits.findIndex((x) => x.id === id)
+  const gone = s.habits[i]
+  return {
+    state: { ...s, habits: s.habits.filter((x) => x.id !== id) },
+    undo: (now) => (!gone || now.habits.some((x) => x.id === id) ? now : { ...now, habits: [...now.habits.slice(0, i), gone, ...now.habits.slice(i)] }),
+  }
+}
+
+/* ---------- looking back ---------- */
+
+const EMPTY: DayLog = { starts: 0, done: 0, minutes: 0, things: [] }
+
+export function log(s: State, t: number, edit: (d: DayLog) => DayLog): State {
+  const today = dayOf(t)
+  const day = edit(s.days[today] ?? EMPTY)
+  return { ...s, days: { ...s.days, [today]: { ...day, things: day.things.slice(0, 30) } } }
+}
+
+/** The last seven days, only what happened. Empty days are not in it. */
+export function week(s: State, t: number): { starts: number; done: number; minutes: number; days: { day: string; log: DayLog }[] } {
+  const today = dayOf(t)
+  const days = Object.entries(s.days)
+    .filter(([d, l]) => daysBetween(d, today) >= 0 && daysBetween(d, today) < 7 && (l.starts > 0 || l.done > 0 || l.minutes > 0))
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([day, l]) => ({ day, log: l }))
+  const sum = (k: 'starts' | 'done' | 'minutes') => days.reduce((n, d) => n + d.log[k], 0)
+  return { starts: sum('starts'), done: sum('done'), minutes: sum('minutes'), days }
+}
+
+const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
+export const inWords = (n: number) => WORDS[n] ?? String(n)
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

@@ -1,0 +1,216 @@
+/* ---------- the frame ---------- */
+.app { position: relative; min-height: 100vh; min-height: 100dvh; isolation: isolate }
+
+/*
+ * A screen. On a phone it is exactly the design: 390 by 844. --top and --bottom are the numbers
+ * measured there; on shorter phones they shrink with the window.
+ */
+.screen {
+  --side: 24px;
+  --top: 51;
+  --end: 80;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 520px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding:
+    max(calc(env(safe-area-inset-top) + 14px), min(var(--top) * 1px, var(--top) / 844 * 100dvh))
+    max(var(--side), env(safe-area-inset-right))
+    calc(var(--foot) + env(safe-area-inset-bottom) * .4)
+    max(var(--side), env(safe-area-inset-left));
+  --foot: calc(var(--end) * 1px);
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+.screen > * { pointer-events: auto }
+.screen.wide-side { --side: 20px }
+.no-nav { --end: 72; --foot: min(var(--end) * 1px, var(--end) / 844 * 100dvh) }
+
+.screen > .stage { pointer-events: none }
+.stage { flex: 1 0 auto; min-height: 118px; position: relative }
+
+.ghost { position: fixed !important; margin: 0 !important; min-height: 0 !important; z-index: 2; pointer-events: none }
+.ghost * { animation: none !important; transition: none !important }
+
+/* the new screen comes in as one piece, a touch from where it lies */
+.screen { animation: come .34s var(--out) both }
+.screen[data-way='0'] { --from: 0 }
+.screen[data-way='1'] { --from: 18px }
+.screen[data-way='-1'] { --from: -18px }
+@keyframes come { from { opacity: 0; transform: translateX(var(--from, 0)) } }
+
+/* ---------- header ---------- */
+.head { flex: none }
+.wide-side .head { padding-inline: 4px }
+.head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px }
+.sub { margin-top: 13px; font-size: 1rem; line-height: 22px }
+.back { display: block; margin: -11px 0 21px -12px; padding: 11px 12px; font-weight: 700; font-size: 1rem; line-height: 22px; border-radius: 999px }
+.head-action { flex: none; font-weight: 700; font-size: .875rem; padding: 10px 12px; margin: -10px -12px; border-radius: 999px; text-decoration: none; cursor: pointer; white-space: nowrap }
+
+/* ---------- buttons ---------- */
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 24px;
+  border-radius: 28px;
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  transition: transform .16s var(--out), background-color .16s, opacity .16s;
+}
+.btn-main { background: var(--green); color: #fff }
+.btn-paper { background: var(--paper) }
+.btn-line { background: var(--paper); box-shadow: inset 0 0 0 2px var(--line); min-height: 48px; border-radius: 24px }
+.btn-small { min-height: 48px; border-radius: 24px }
+.btn-text { min-height: 44px; width: auto; align-self: center; padding: 10px 18px }
+.btn-chip { width: auto; min-height: 44px; border-radius: 22px; padding: 10px 14px; font-size: .875rem; background: var(--mint) }
+.btn:active, .card:active, .pressable:active { transform: scale(.97) }
+.btn:disabled { opacity: .55; cursor: default; transform: none }
+.pair { display: flex; gap: 10px }
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-main:hover:not(:disabled) { background: #456350 }
+  .btn-paper:hover:not(:disabled), .btn-line:hover:not(:disabled) { background: #fff }
+  .btn-chip:hover:not(:disabled) { background: #cfe3cb }
+  .back:hover, .head-action:hover, .btn-text:hover { background: rgb(61 64 91 / .07) }
+}
+
+/* ---------- cards and fields ---------- */
+.card { background: var(--paper); border-radius: 20px; transition: transform .16s var(--out), background-color .3s }
+.label { display: block; font-weight: 700; font-size: 1rem; line-height: 22px; margin-bottom: 8px }
+.field { position: relative }
+.field textarea, .field input {
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 16px;
+  border: 2px solid var(--field);
+  border-radius: 16px;
+  background: #fff;
+  font-size: 1rem;
+  line-height: 22px;
+  outline: none;
+  overflow: hidden;
+  transition: box-shadow .16s;
+}
+.field textarea:focus, .field input:focus { box-shadow: 0 0 0 4px rgb(156 143 196 / .28) }
+.field ::placeholder { color: #757575; opacity: 1 }
+.note { font-size: .875rem; line-height: 20px }
+.center { text-align: center }
+
+/* ---------- navigation ---------- */
+.nav {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  bottom: max(20px, calc(env(safe-area-inset-bottom) * .4 + 20px));
+  width: min(100% - 32px, 440px);
+  height: 60px;
+  padding: 6px;
+  translate: -50% 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-radius: 30px;
+  background: var(--paper);
+  transition: transform .36s var(--out), opacity .2s;
+}
+.nav[data-off] { transform: translateY(110px); opacity: 0; visibility: hidden; transition: transform .24s, opacity .2s, visibility 0s .24s }
+.nav a { position: relative; display: grid; place-items: center; font-weight: 700; font-size: .875rem; text-decoration: none; border-radius: 24px; -webkit-user-drag: none; user-select: none; transition: transform .16s var(--out) }
+.nav a:active { transform: scale(.95) }
+.nav i { position: absolute; left: 6px; top: 6px; width: calc((100% - 12px) / 4); height: 48px; padding: 0 1.7px; border-radius: 24px; transition: transform .42s var(--spring) }
+.nav i::before { content: ''; display: block; height: 100%; border-radius: 24px; background: var(--mint) }
+.brand { display: none }
+
+/* ---------- a word at the edge ---------- */
+.toasts { position: fixed; z-index: 30; left: 0; right: 0; bottom: calc(96px + env(safe-area-inset-bottom) * .4); display: grid; justify-items: center; pointer-events: none; padding: 0 16px }
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 420px;
+  min-height: 48px;
+  padding: 6px 20px;
+  border-radius: 24px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 700;
+  font-size: .9375rem;
+  transition: transform .4s var(--out), opacity .25s;
+}
+@starting-style { .toast { opacity: 0; transform: translateY(24px) scale(.96) } }
+.toast button { font-weight: 700; padding: 8px 14px; margin-right: -14px; border-radius: 18px; color: #f8e3a1 }
+.toast :focus-visible { outline-color: #f8e3a1 }
+
+/* ---------- a tip from Biscuit ---------- */
+.tip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 8px 10px 16px;
+  border-radius: 20px;
+  background: var(--paper);
+  font-size: .9375rem;
+  line-height: 20px;
+  animation: tip .46s var(--spring) .3s both;
+  transform-origin: 82% 100%;
+}
+.tip::after { content: ''; position: absolute; right: 52px; bottom: -9px; width: 22px; height: 12px; background: inherit; clip-path: polygon(0 0, 100% 0, 78% 100%) }
+.tip-ok { flex: none; font-weight: 700; font-size: .875rem; min-height: 44px; padding: 0 12px; border-radius: 22px; color: var(--green) }
+@keyframes tip { from { opacity: 0; transform: translateY(10px) scale(.94) } }
+
+/* ---------- wide windows: content on the left, the world all around ---------- */
+@media (min-width: 900px), (min-width: 560px) and (max-height: 500px) {
+  .screen {
+    --side: 0px;
+    width: 420px;
+    max-width: 420px;
+    margin: 0 0 0 clamp(28px, 9vw - 20px, 190px);
+    padding: clamp(84px, 17vh, 156px) 0 48px;
+    justify-content: flex-start;
+  }
+  .screen.wide-side { --side: 0px }
+  /* he is not in the column here, but the extra choices are */
+  .screen > .stage { flex: none; height: auto; min-height: 22px }
+  .screen > .stage > .chips { position: static; max-width: none; justify-content: flex-start; margin: 14px 0 }
+  .screen > .land, .tile-dog { display: none }
+  .wide-side .head { padding-inline: 0 }
+  .nav { left: auto; right: clamp(20px, 4vw, 56px); top: clamp(12px, 3vh, 28px); bottom: auto; translate: none; width: 380px }
+  .nav[data-off] { transform: translateY(-110px) }
+  .brand {
+    position: fixed;
+    z-index: 5;
+    left: clamp(28px, 9vw - 20px, 190px);
+    top: clamp(12px, 3vh, 28px);
+    height: 60px;
+    display: flex;
+    align-items: center;
+    font: 600 1.5rem/1 var(--head);
+    text-decoration: none;
+    transition: opacity .2s;
+  }
+  .brand[data-off] { opacity: 0; visibility: hidden }
+  .toasts { bottom: 28px; justify-items: start; padding: 0 0 0 clamp(28px, 9vw - 20px, 190px) }
+  .tip::after { right: -9px; bottom: 50%; width: 12px; height: 22px; translate: 0 50%; clip-path: polygon(0 0, 100% 60%, 0 100%) }
+  .tip { transform-origin: 100% 50% }
+}
+@media (min-width: 900px) and (min-height: 700px) {
+  h1 { font-size: 2.25rem }
+}
+@media (min-width: 560px) and (max-height: 500px) {
+  .screen { padding-top: 78px; width: min(400px, 52vw); margin-left: max(24px, env(safe-area-inset-left)) }
+  .brand { left: max(24px, env(safe-area-inset-left)) }
+  .nav { height: 48px; border-radius: 24px; width: 330px; right: max(20px, env(safe-area-inset-right)) }
+  .nav i { height: 36px }
+}

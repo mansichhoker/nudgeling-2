@@ -1,0 +1,163 @@
+import { useMemo, useState } from 'react'
+import { get, set, useApp, useNow } from '../app/store.ts'
+import * as r from '../app/rules.ts'
+import { clockFace, now } from '../app/time.ts'
+import { LENGTHS, codeIn, fromCode, linkTo, wholeSecond, type Seat } from '../app/together.ts'
+import { qr } from '../app/qr.ts'
+import { Button, Page, Sheet, Stage } from '../ui/kit.tsx'
+import { say } from '../ui/toast.ts'
+import { unlock } from '../ui/sounds.ts'
+import { go } from '../ui/route.ts'
+
+/** Biscuit works beside you. With a friend, two puppies sit at one long desk. */
+export function Buddy() {
+  const timer = useApp((s) => (s.timer?.kind === 'buddy' ? s.timer : null))
+  const seat = useApp((s) => s.seat)
+  const running = r.isRunning(timer)
+  const t = useNow(running)
+  const left = timer ? r.leftOf(timer, t) : 25 * 60_000
+  const [inviting, setInviting] = useState(false)
+
+  const main = () => {
+    unlock()
+    const at = now()
+    set((s) => (!timer ? r.startTimer(s, at, 'buddy', 25) : running ? r.pauseTimer(s, at) : r.resumeTimer(s, at)))
+  }
+  return (
+    <Page
+      scene="buddy"
+      title="Study buddy"
+      name={timer ? `${clockFace(left)} together` : 'Study buddy'}
+      sub={seat ? 'Two puppies, one clock. Start wherever you are.' : 'You work, Biscuit works beside you.'}
+      biscuit={{ pose: 'desk', mood: running ? 'calm' : 'happy', friend: seat ? { wears: seat.hat } : null }}
+      action={
+        <button type="button" className="head-action" onClick={() => setInviting(true)}>
+          {seat ? 'Show code' : 'Invite'}
+        </button>
+      }
+    >
+      <p className="clock card" role="timer" aria-label={`${clockFace(left)} left`}>
+        <span className="fraunces">{clockFace(left)}</span>
+      </p>
+      <Stage />
+      {seat && running ? (
+        <Button look="paper" onClick={() => set(r.clearTimer)}>
+          Leave the desk
+        </Button>
+      ) : (
+        <>
+          <Button onClick={main}>{!timer ? 'Study together' : running ? 'Pause' : 'Go on'}</Button>
+          <Button look="paper" className="btn-small gap-12" onClick={() => set(r.clearTimer)}>
+            Reset
+          </Button>
+        </>
+      )}
+      {inviting && <Invite seat={seat} onClose={() => setInviting(false)} />}
+    </Page>
+  )
+}
+
+const home = () => `${location.origin}${location.pathname}`
+
+function Invite({ seat, onClose }: { seat: Seat | null; onClose: () => void }) {
+  const [minutes, setMinutes] = useState(25)
+  const wears = useApp((s) => s.wears)
+  const start = () => {
+    unlock()
+    // Real time, not the demo's: both phones have to agree on it.
+    const endsAt = wholeSecond(Date.now() + minutes * 60_000)
+    set((s) => r.sitDown(s, now(), { endsAt: endsAt + (now() - Date.now()), minutes, hat: wears }))
+  }
+  return (
+    <Sheet title={seat ? 'Your friend scans this' : 'Start with a friend'} onClose={onClose}>
+      {seat ? (
+        <Code seat={seat} />
+      ) : (
+        <>
+          <p className="note">Pick how long. Then your friend scans a code or opens a link, and both clocks end at the same second. No account, nothing to install.</p>
+          <div className="chips gap-m" role="radiogroup" aria-label="How long">
+            {LENGTHS.map((n) => (
+              <Button key={n} look="chip" role="radio" aria-checked={minutes === n} onClick={() => setMinutes(n)}>
+                {n} min
+              </Button>
+            ))}
+          </div>
+          <Button className="gap-m" onClick={start}>
+            Start {minutes} minutes
+          </Button>
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+function Code({ seat }: { seat: Seat }) {
+  // What is shared is the real moment it ends, without the demo's jump in time.
+  const link = useMemo(() => linkTo({ ...seat, endsAt: seat.endsAt - (now() - Date.now()), hat: get().wears }, home()), [seat])
+  const dots = useMemo(() => qr(link), [link])
+  const size = dots.length + 8
+  const path = dots.flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${x + 4} ${y + 4}h1v1h-1z`] : []))).join('')
+  const share = async () => {
+    const text = 'Two minutes, together? Open this and start with me.'
+    if (navigator.share) {
+      try {
+        return await navigator.share({ title: 'Nudgeling', text, url: link })
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(link)
+      say('Link copied')
+    } catch {
+      say('Copying didn’t work here. The code does.')
+    }
+  }
+  return (
+    <>
+      <div className="code">
+        <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Code to scan with a phone camera" shapeRendering="crispEdges">
+          <path fill="#fff" d={`M0 0h${size}v${size}H0z`} />
+          <path fill="#3d405b" d={path} />
+        </svg>
+      </div>
+      <p className="note center">Nobody can see who joined, not even you. Say hi to each other.</p>
+      <Button className="gap-m" onClick={() => void share()}>
+        Send the link
+      </Button>
+    </>
+  )
+}
+
+/** Opened from a friend's link: what it says, before anything starts. */
+export function Join() {
+  const seat = useMemo(() => fromCode(codeIn(location.hash) ?? ''), [])
+  const over = !seat || seat.endsAt <= Date.now()
+  const t = useNow(!over)
+  const left = seat ? seat.endsAt - (t - (now() - Date.now())) : 0
+  const sit = () => {
+    if (!seat) return
+    unlock()
+    const shifted = { ...seat, endsAt: seat.endsAt + (now() - Date.now()) }
+    set((s) => ({ ...r.sitDown(s, now(), shifted), met: true }))
+    go('buddy', null, { replace: true, way: 1 })
+  }
+  return (
+    <Page scene="buddy" nav={false} title={over ? 'That one is over' : 'A friend saved you a seat'} name="Together" sub={over ? 'The desk is free again. Start a new one any time.' : 'Same clock, wherever you are. Bring your thing.'} biscuit={{ pose: 'desk', mood: 'happy', friend: over ? null : { wears: seat?.hat ?? null } }}>
+      {!over && (
+        <p className="clock card" role="timer">
+          <span className="fraunces">{clockFace(left)}</span>
+        </p>
+      )}
+      <Stage />
+      {over ? (
+        <Button onClick={() => go('buddy', null, { replace: true })}>Start a new one</Button>
+      ) : (
+        <Button onClick={sit}>Sit down with them</Button>
+      )}
+      <Button look="paper" className="btn-small gap-12" onClick={() => go('door', null, { replace: true })}>
+        {over ? 'Just look around' : 'Not now'}
+      </Button>
+    </Page>
+  )
+}

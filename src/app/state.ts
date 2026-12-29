@@ -1,0 +1,246 @@
+import { isDay, plusDays } from './time.ts'
+import { WHY_IDS, type Why } from './stuck.ts'
+import type { Seat } from './together.ts'
+
+export type Level = 'low' | 'okay' | 'high'
+
+export type Task = {
+  id: string
+  title: string
+  /** a small line under the title: "Biology, chapter 4" */
+  note: string
+  /** tiny steps, the first takes under two minutes */
+  steps: string[]
+  /** which step comes next */
+  at: number
+  /** the day it was ticked off */
+  done: string | null
+  /** the day it is for, if the person wants to say so */
+  by: string | null
+  /** sleeps until this day */
+  rests: string | null
+  /** a moment to tie it to: "After dinner" */
+  moment: string | null
+  /** the person said the words in it mean something ordinary */
+  fine: boolean
+}
+
+export type Habit = { id: string; name: string; done: string | null; times: number; fine: boolean }
+export type Thought = { id: string; text: string }
+
+export type TimerKind = 'start' | 'focus' | 'break' | 'buddy'
+/** Only one timer runs at a time. It keeps the moment it ends, so a refresh changes nothing. */
+export type Timer = {
+  kind: TimerKind
+  minutes: number
+  endsAt: number | null
+  /** milliseconds left while paused */
+  left: number | null
+}
+
+/** "Just 2 minutes" in progress. */
+export type Start = { task: string; step: string; day: string; over: boolean; bone: boolean; why: Why | null }
+
+export type DayLog = { starts: number; done: number; minutes: number; things: string[] }
+
+export type State = {
+  met: boolean
+  /** last day the app was open */
+  seen: string
+  /** back after three days or more, and not greeted yet */
+  back: boolean
+  energy: { day: string; level: Level } | null
+  tasks: Task[]
+  bones: number
+  /** tasks that already gave their bone today */
+  boned: { day: string; ids: string[] }
+  thoughts: Thought[]
+  habits: Habit[]
+  note: string
+  timer: Timer | null
+  start: Start | null
+  seat: Seat | null
+  days: Record<string, DayLog>
+  helped: Partial<Record<Why, number>>
+  wears: string | null
+  sounds: boolean
+  /** asking Claude: not asked yet, allowed, or turned down */
+  ai: 'new' | 'on' | 'off'
+  /** hints already shown */
+  tips: string[]
+  /** only in the demo: how far its clock is ahead */
+  ahead: number
+}
+
+let made = 0
+export const newId = () => `${Date.now().toString(36)}${(made++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+export const task = (title: string, more: Partial<Task> = {}): Task => ({
+  id: newId(),
+  title,
+  note: '',
+  steps: [],
+  at: 0,
+  done: null,
+  by: null,
+  rests: null,
+  moment: null,
+  fine: false,
+  ...more,
+})
+export const habit = (name: string, more: Partial<Habit> = {}): Habit => ({ id: newId(), name, done: null, times: 0, fine: false, ...more })
+
+export const fresh = (today: string): State => ({
+  met: false,
+  seen: today,
+  back: false,
+  energy: null,
+  tasks: [],
+  bones: 0,
+  boned: { day: today, ids: [] },
+  thoughts: [],
+  habits: [],
+  note: '',
+  timer: null,
+  start: null,
+  seat: null,
+  days: {},
+  helped: {},
+  wears: null,
+  sounds: true,
+  ai: 'new',
+  tips: [],
+  ahead: 0,
+})
+
+/** The day shown in the design: for judges, videos and tests. Never mixed with real use. */
+export function sample(today: string): State {
+  const log = (starts: number, done: number, minutes: number, things: string[]): DayLog => ({ starts, done, minutes, things })
+  return {
+    ...fresh(today),
+    met: true,
+    bones: 7,
+    tips: ['today', 'tools', 'bones', 'safe'],
+    tasks: [
+      task('Read 2 pages', { note: 'Biology, chapter 4', steps: ['Open your book to chapter 4', 'Read just the first paragraph', 'Read to the end of page one', 'Say one thing you remember'] }),
+      task('Reply to one message', { note: 'About 2 minutes', steps: ['Open the chat you keep avoiding', 'Type “Hey, sorry, just saw this”', 'Add one plain sentence', 'Send it'] }),
+      task('Fill your water bottle', { note: 'A small win counts', steps: ['Pick up the bottle', 'Walk to the tap'] }),
+      task('Start the history essay', { note: 'Just the title', steps: ['Open a blank page and type the title', 'Write the worst first sentence you can', 'List three things you already know'] }),
+      task('Wash one load of clothes', { steps: ['Put one armful in the machine', 'Press start'] }),
+      task('Email about the lab report', { steps: ['Open a new email and type the address', 'Write one sentence that asks'] }),
+      task('Tidy the desk', { steps: ['Throw away one thing', 'Stack the loose paper'] }),
+    ],
+    thoughts: [
+      { id: 't1', text: 'Buy a notebook' },
+      { id: 't2', text: 'Call Dad' },
+    ],
+    habits: [habit('Drink water', { done: today, times: 9 }), habit('Stretch', { times: 4 }), habit('Take meds', { times: 11 }), habit('Sleep by 1 am', { times: 3 })],
+    days: {
+      [plusDays(today, -1)]: log(2, 1, 6, ['Read 2 pages', 'Text Grandma']),
+      [plusDays(today, -2)]: log(3, 2, 31, ['Maths problem 3', 'Shower', 'Read 2 pages']),
+      [plusDays(today, -4)]: log(2, 1, 4, ['Unpack one bag', 'Reply to Sam']),
+    },
+    helped: { big: 2, scared: 1 },
+  }
+}
+
+/* ---------- reading what was saved: every field is checked, nothing is trusted ---------- */
+
+type Raw = Record<string, unknown>
+const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+const count = (v: unknown, max = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0)
+const day = (v: unknown) => (isDay(v) ? v : null)
+const oneOf = <T extends string>(v: unknown, all: readonly T[]): T | null => (all.includes(v as T) ? (v as T) : null)
+const list = <T>(v: unknown, max: number, read: (r: Raw) => T | null): T[] =>
+  Array.isArray(v) ? v.slice(0, max).flatMap((r) => (isObject(r) ? (read(r) ?? []) : [])) : []
+const texts = (v: unknown, max: number, length: number) =>
+  Array.isArray(v) ? v.map((t) => text(t, length).trim()).filter(Boolean).slice(0, max) : []
+
+export const LIMITS = { title: 80, note: 80, step: 90, steps: 8, thought: 200, habit: 40, safe: 20_000 }
+
+export function clean(raw: unknown, today: string): State {
+  const s = fresh(today)
+  if (!isObject(raw)) return s
+  const level = isObject(raw.energy) ? oneOf(raw.energy.level, ['low', 'okay', 'high'] as const) : null
+  const energyDay = isObject(raw.energy) ? day(raw.energy.day) : null
+  const boned = isObject(raw.boned) ? raw.boned : {}
+  const tasks = list(raw.tasks, 500, (t): Task | null => {
+    const title = text(t.title, LIMITS.title).trim()
+    if (!title || typeof t.id !== 'string') return null
+    const steps = texts(t.steps, LIMITS.steps, LIMITS.step)
+    return {
+      id: t.id.slice(0, 40),
+      title,
+      note: text(t.note, LIMITS.note),
+      steps,
+      at: Math.min(count(t.at), Math.max(0, steps.length - 1)),
+      done: day(t.done),
+      by: day(t.by),
+      rests: day(t.rests),
+      moment: text(t.moment, 40) || null,
+      fine: t.fine === true,
+    }
+  })
+  return {
+    met: raw.met === true,
+    seen: day(raw.seen) ?? today,
+    back: raw.back === true,
+    energy: level && energyDay ? { level, day: energyDay } : null,
+    tasks,
+    bones: count(raw.bones),
+    boned: { day: day(boned.day) ?? today, ids: texts(boned.ids, 500, 40) },
+    thoughts: list(raw.thoughts, 500, (t) => {
+      const words = text(t.text, LIMITS.thought).trim()
+      return words && typeof t.id === 'string' ? { id: t.id.slice(0, 40), text: words } : null
+    }),
+    habits: list(raw.habits, 60, (h) => {
+      const name = text(h.name, LIMITS.habit).trim()
+      return name && typeof h.id === 'string' ? { id: h.id.slice(0, 40), name, done: day(h.done), times: count(h.times), fine: h.fine === true } : null
+    }),
+    note: text(raw.note, LIMITS.safe),
+    timer: readTimer(raw.timer),
+    start: readStart(raw.start, tasks),
+    seat: readSeat(raw.seat),
+    days: isObject(raw.days)
+      ? Object.fromEntries(
+          Object.entries(raw.days)
+            .filter(([k, v]) => isDay(k) && isObject(v))
+            .slice(-400)
+            .map(([k, v]) => {
+              const d = v as Raw
+              return [k, { starts: count(d.starts, 999), done: count(d.done, 999), minutes: count(d.minutes, 1440), things: texts(d.things, 30, LIMITS.title) }]
+            }),
+        )
+      : {},
+    helped: isObject(raw.helped) ? Object.fromEntries(WHY_IDS.flatMap((w) => (count((raw.helped as Raw)[w]) ? [[w, count((raw.helped as Raw)[w])]] : []))) : {},
+    wears: text(raw.wears, 20) || null,
+    sounds: raw.sounds !== false,
+    ai: oneOf(raw.ai, ['new', 'on', 'off'] as const) ?? 'new',
+    tips: texts(raw.tips, 40, 20),
+    ahead: count(raw.ahead, 1e13),
+  }
+}
+
+function readTimer(v: unknown): Timer | null {
+  if (!isObject(v)) return null
+  const kind = oneOf(v.kind, ['start', 'focus', 'break', 'buddy'] as const)
+  const minutes = count(v.minutes, 180)
+  const endsAt = typeof v.endsAt === 'number' && Number.isFinite(v.endsAt) ? v.endsAt : null
+  const left = typeof v.left === 'number' && Number.isFinite(v.left) ? Math.min(minutes * 60_000, Math.max(0, v.left)) : null
+  if (!kind || !minutes || (endsAt === null) === (left === null)) return null
+  return { kind, minutes, endsAt, left }
+}
+
+function readStart(v: unknown, tasks: Task[]): Start | null {
+  if (!isObject(v) || !tasks.some((t) => t.id === v.task)) return null
+  const step = text(v.step, LIMITS.step)
+  const d = day(v.day)
+  return step && d ? { task: v.task as string, step, day: d, over: v.over === true, bone: v.bone === true, why: oneOf(v.why, WHY_IDS) } : null
+}
+
+function readSeat(v: unknown): Seat | null {
+  if (!isObject(v) || typeof v.endsAt !== 'number' || !Number.isFinite(v.endsAt)) return null
+  const minutes = count(v.minutes, 60)
+  return minutes ? { endsAt: v.endsAt, minutes, hat: text(v.hat, 20) || null } : null
+}

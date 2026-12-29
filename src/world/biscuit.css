@@ -1,0 +1,184 @@
+/* ---------- colours of the drawing ---------- */
+.b-fur, .b-shin { fill: #e6bc8e }
+.b-cream { fill: #fbf0e0 }
+.b-flap { fill: #b98560 }
+.b-paw { fill: #d9a97a }
+.b-open, .b-nose { fill: #3d405b }
+.b-smile, .b-shut { fill: none; stroke: #3d405b; stroke-width: 2.4; stroke-linecap: round }
+.b-lips { fill: none; stroke: #3d405b; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+.b-tongue { fill: #f0a3a0 }
+.b-woof > :first-child { fill: #6b4540 }
+.b-wag { fill: none; stroke: #d9a97a; stroke-width: 12; stroke-linecap: round }
+.b-collar { fill: none; stroke: #8fa8c8; stroke-width: 7; stroke-linecap: round }
+.b-tag { fill: #f8e3a1 }
+.b-shin { fill: none; stroke: #e6bc8e; stroke-width: 15; stroke-linecap: round }
+.b-far-front .b-shin, .b-far-back .b-shin { stroke: #d3a274 }
+.b-far-front .b-paw, .b-far-back .b-paw { fill: #c4946a }
+.bone { fill: #fffdf8; stroke: #cdb99a; stroke-width: 2; stroke-linejoin: round }
+.bone-dashed { fill: none; stroke: #9a8f7c; stroke-width: 2; stroke-dasharray: 4 3.5 }
+
+/* ---------- joints: where each part sits, and how it gets there ---------- */
+.biscuit { --t: .34s; --e: cubic-bezier(.3, 1.3, .5, 1) }
+.biscuit g { transform-box: view-box }
+.b-head, .b-body, .b-belly, .b-neck, .b-tail, .b-leg, .b-tilt, .b-shin, .b-paw { transition: transform var(--t) var(--e), opacity .16s }
+.b-face, .b-snout, .b-ear { transition: transform .28s cubic-bezier(.22, 1, .36, 1) }
+
+.b-head { transform-origin: 0 20px }
+.b-body { transform-origin: 0 50px }
+.b-belly { transform-origin: 0 58px }
+.b-neck { transform-origin: 0 28px }
+.b-tail { transform-origin: 26px 66px }
+.b-tilt { transform-origin: 0 24px }
+.b-ear-left { transform-origin: -30px -18px }
+.b-ear-right { transform-origin: 30px -18px }
+.b-swing, .b-shin { transform-origin: 0 0 }
+.b-paw { transform-origin: 0 26px }
+
+.b-near-front { transform: translate(-16px, 58px) }
+.b-near-back { transform: translate(16px, 58px) }
+.b-far-front { transform: translate(-6px, 50px) scale(.8) }
+.b-far-back { transform: translate(6px, 50px) scale(.8) }
+.b-far-front, .b-far-back, .b-near-front .b-shin, .b-near-back .b-shin, .b-scruff { opacity: 0 }
+
+/* he turns his head a little towards what he looks at */
+.b-face { transform: translate(calc(var(--lx, 0) * 3.5px), calc(var(--ly, 0) * 2.5px)) }
+.b-snout { transform: translate(calc(var(--lx, 0) * 2px), calc(var(--ly, 0) * 1.2px)) }
+.b-ear { transform: translate(calc(var(--lx, 0) * -1.2px), calc(var(--ly, 0) * -.8px)) }
+
+/* standing on four legs, facing left */
+[data-pose='walk'], [data-pose='run'], [data-pose='sniff'] {
+  .b-body { transform: translate(17px, -5px) scale(1.32, .7) }
+  .b-belly { transform: translate(15px, 4px) scale(1.5, .3) }
+  .b-head { transform: translate(-25px, -9px) }
+  .b-neck { transform: translate(-23px, -9px) rotate(6deg) }
+  .b-tail { transform: translate(29px, -31px) rotate(10deg) }
+  .b-near-front { transform: translate(-11px, 58px) }
+  .b-near-back { transform: translate(43px, 58px) }
+  .b-far-front { transform: translate(2px, 56px) }
+  .b-far-back { transform: translate(55px, 56px) }
+  .b-far-front, .b-far-back, .b-near-front .b-shin, .b-near-back .b-shin { opacity: 1 }
+  .b-paw { transform: translate(-3px, 1px) scale(.86) }
+}
+[data-pose='walk'], [data-pose='run'] { --lx: -1.3 }
+[data-pose='run'] {
+  .b-head { transform: translate(-29px, -7px) rotate(-3deg) }
+  .b-tail { transform: translate(31px, -30px) rotate(38deg) }
+}
+[data-pose='sniff'] {
+  --lx: -1; --ly: 1.5;
+  .b-head { transform: translate(-37px, 41px) rotate(-7deg) }
+  .b-neck { opacity: 0 }
+  .b-scruff { opacity: 1 }
+}
+
+/* lying down, chin on the paws */
+[data-pose='lie'] {
+  .b-body { transform: translate(18px, 17px) scale(1.34, .54) }
+  .b-belly { transform: translate(18px, 22px) scale(1.3, .22); opacity: 0 }
+  .b-head { transform: translate(-22px, 50px) }
+  .b-neck { transform: translate(-18px, 48px); opacity: 0 }
+  .b-tail { transform: translate(30px, 8px) rotate(34deg) }
+  .b-near-front { transform: translate(-44px, 60px) }
+  .b-near-back { transform: translate(46px, 60px) }
+  .b-far-front { transform: translate(-13px, 60px); opacity: 1 }
+  .b-far-front .b-paw { fill: #d9a97a }
+  .b-far-front .b-shin { opacity: 0 }
+}
+
+/* ---------- eyes and mouth ---------- */
+.b-smile, .b-shut, .b-woof, .b-carry { opacity: 0 }
+[data-mood='joy'], [data-mood='jam'] { .b-open { opacity: 0 } .b-smile { opacity: 1 } }
+[data-mood='asleep'] { .b-open, .b-lick { opacity: 0 } .b-shut { opacity: 1 } }
+[data-mood='sleepy'] { .b-open { transform: scaleY(.45) } .b-lick { opacity: 0 } .b-tilt { transform: translateY(3px) rotate(-3deg) } .b-ear-left { transform: rotate(-5deg) } .b-ear-right { transform: rotate(5deg) } }
+[data-mood='calm'], [data-mood='think'] { .b-lick { opacity: 0 } }
+[data-mood='listen'] { .b-tilt { transform: rotate(11deg) } .b-ear-right { transform: rotate(-16deg) } .b-lick { opacity: 0 } }
+.b-open { transform-origin: 0 -8px; transition: transform .2s }
+[data-bark] { .b-woof { opacity: 1 } .b-mouth { opacity: 0 } .b-tilt { transform: translateY(-4px) rotate(-7deg) } .b-ear-left { transform: rotate(14deg) } .b-ear-right { transform: rotate(-14deg) } }
+[data-bone] { .b-carry { opacity: 1 } .b-lick { opacity: 0 } }
+
+/* ---------- small life: breathing, blinking, wagging ---------- */
+.b-breath { transform-origin: 0 86px; animation: b-breathe 1.9s ease-in-out infinite alternate }
+.b-nod { animation: b-rise 1.9s ease-in-out infinite alternate }
+.b-eyes { transform-origin: 0 -8px; animation: b-blink 5.3s infinite }
+.b-wag { transform-origin: 26px 66px; animation: b-wag .62s ease-in-out infinite alternate }
+.b-ear-left ellipse { transform-box: view-box }
+@keyframes b-breathe { to { transform: scale(1.01, 1.018) } }
+@keyframes b-rise { to { transform: translateY(-1.2px) } }
+@keyframes b-blink { 0%, 95.5%, 100% { transform: none } 97.5% { transform: scaleY(.08) } }
+@keyframes b-wag { from { transform: rotate(-3deg) } to { transform: rotate(9deg) } }
+[data-mood='joy'] .b-wag, [data-pose='walk'] .b-wag, [data-pose='run'] .b-wag, [data-pose='sniff'] .b-wag { animation-duration: .17s; animation-name: b-wag-fast }
+@keyframes b-wag-fast { from { transform: rotate(-9deg) } to { transform: rotate(13deg) } }
+[data-mood='asleep'] { .b-wag { animation-duration: 2.6s } .b-breath, .b-nod { animation-duration: 2.3s } .b-eyes { animation: none } }
+[data-mood='sleepy'] .b-wag { animation-duration: 1.5s }
+
+/* a trot: the legs across from each other move together */
+[data-pose='walk'], [data-pose='run'] {
+  --step: .17s; --reach: 25deg;
+  .b-swing { animation: b-swing var(--step) ease-in-out infinite alternate }
+  .b-near-back .b-swing, .b-far-front .b-swing { animation-direction: alternate-reverse }
+  .b-nod { animation: b-bob var(--step) ease-in-out infinite alternate }
+  .b-body, .b-belly { animation: none }
+  .b-breath { animation: b-bob var(--step) ease-in-out infinite alternate-reverse }
+  .b-ear { animation: b-flap var(--step) ease-in-out infinite alternate }
+}
+[data-pose='run'] { --step: .115s; --reach: 40deg }
+@keyframes b-swing { from { transform: rotate(var(--reach)) } to { transform: rotate(calc(var(--reach) * -1)) } }
+@keyframes b-bob { from { transform: translateY(1.6px) } to { transform: translateY(-2.4px) } }
+@keyframes b-flap { from { transform: rotate(0) } to { transform: rotate(-9deg) } }
+.b-ear-right { --flap: 1 }
+
+/* nose to the ground, side to side */
+[data-pose='sniff'] .b-nod { animation: b-sniff 1.25s ease-in-out infinite alternate }
+@keyframes b-sniff { 0% { transform: translate(5px, 0) rotate(3deg) } 30% { transform: translate(0, 2px) } 45% { transform: translate(-2px, -1px) } 60% { transform: translate(-3px, 2px) } 100% { transform: translate(-9px, 0) rotate(-4deg) } }
+
+/* the music goes through him, on the beat */
+[data-mood='jam'] {
+  --beat: .47s;
+  .b-nod { transform-origin: 0 24px; animation: b-jam calc(var(--beat) * 2) cubic-bezier(.4, 0, .4, 1) infinite alternate }
+  .b-breath { animation: b-bounce var(--beat) ease-in-out infinite alternate }
+  .b-ear { animation: b-flap var(--beat) ease-in-out infinite alternate }
+  .b-wag { animation-duration: var(--beat) }
+}
+@keyframes b-jam { from { transform: rotate(-8deg) translateY(2px) } 50% { transform: translateY(-2px) } to { transform: rotate(8deg) translateY(2px) } }
+@keyframes b-bounce { from { transform: scale(1.02, .98) } to { transform: scale(.99, 1.02) } }
+
+/* working at the desk */
+[data-pose='desk'] {
+  .b-leg { opacity: 0 }
+  .b-nod { animation: b-type .9s ease-in-out infinite }
+  .b-face { animation: b-read 3.2s ease-in-out infinite }
+}
+@keyframes b-type { 0%, 100% { transform: none } 25% { transform: translateY(1.2px) rotate(-.8deg) } 60% { transform: translateY(1.2px) rotate(.8deg) } }
+@keyframes b-read { 0%, 8% { transform: translate(-3px, 2.5px) } 50% { transform: translate(3px, 2.5px) } 58%, 100% { transform: translate(-3px, 3.2px) } }
+
+/* a hop of joy, on its feet */
+.b-all { transform-origin: 0 92px }
+.b-hop { animation: b-hop .62s cubic-bezier(.3, 0, .4, 1) }
+@keyframes b-hop {
+  0% { transform: none }
+  18% { transform: scale(1.06, .9) }
+  48% { transform: translateY(-26px) scale(.97, 1.04) }
+  74% { transform: scale(1.05, .93) }
+  100% { transform: none }
+}
+
+/* ---------- things to wear ---------- */
+.g-wool { fill: #9c8fc4 }
+.g-cuff { fill: none; stroke: #b7acd6; stroke-width: 8; stroke-linecap: round }
+.g-puff { fill: #f4f0fb }
+.g-glasses { fill: rgb(255 253 248 / .35); stroke: #4f6f5a; stroke-width: 2.2; stroke-linecap: round }
+.g-glasses path { fill: none }
+.g-bandana path { fill: #e39a8b }
+.g-bandana circle { fill: #fbf0e0 }
+.g-flowers > path { fill: none; stroke: #6e9479; stroke-width: 4; stroke-linecap: round }
+.g-petal { fill: #fffdf8 }
+.g-petal-b { fill: #f0a3a0 }
+.g-heart { fill: #f8e3a1 }
+.g-cap-base, .g-cap-back { fill: #33364f }
+.g-cap-top { fill: #3d405b }
+.g-string { fill: none; stroke: #f8e3a1; stroke-width: 2; stroke-linecap: round }
+.g-tassel { fill: #f8e3a1 }
+
+@media (prefers-reduced-motion: reduce) {
+  .b-hop, .biscuit * { animation: none !important }
+}

@@ -1,0 +1,80 @@
+@font-face { font-family: Fraunces; font-weight: 600; font-display: swap; src: url('@fontsource/fraunces/files/fraunces-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212 }
+@font-face { font-family: Fraunces; font-weight: 600; font-display: swap; src: url('@fontsource/fraunces/files/fraunces-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+0100-0130, U+0132-0151, U+0154-02BB, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0 }
+@font-face { font-family: 'Nunito Sans'; font-weight: 500; font-display: swap; src: url('@fontsource/nunito-sans/files/nunito-sans-latin-500-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212 }
+@font-face { font-family: 'Nunito Sans'; font-weight: 500; font-display: swap; src: url('@fontsource/nunito-sans/files/nunito-sans-latin-ext-500-normal.woff2') format('woff2'); unicode-range: U+0100-0130, U+0132-0151, U+0154-02BB, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0 }
+@font-face { font-family: 'Nunito Sans'; font-weight: 700; font-display: swap; src: url('@fontsource/nunito-sans/files/nunito-sans-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212 }
+@font-face { font-family: 'Nunito Sans'; font-weight: 700; font-display: swap; src: url('@fontsource/nunito-sans/files/nunito-sans-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+0100-0130, U+0132-0151, U+0154-02BB, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0 }
+
+:root {
+  --ink: #3d405b;
+  --paper: #fffdf8;
+  --green: #4f6f5a;
+  --line: #6e9479;
+  --mint: #dcebd9;
+  --field: #9c8fc4;
+  --lavender: #e8e2f6;
+  --yellow: #fbf0cc;
+  --pink: #f8dcd5;
+  --blue: #ddeaf3;
+
+  --head: Fraunces, 'Iowan Old Style', Georgia, serif;
+  --text: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --out: cubic-bezier(.22, 1, .36, 1);
+  --travel: cubic-bezier(.45, .05, .25, 1);
+  --drawer: cubic-bezier(.32, .72, 0, 1);
+  --spring: linear(0, .029, .103, .204, .317, .433, .545, .647, .736, .813, .876, .927, .965, .994, 1.014, 1.027, 1.035, 1.038, 1.038, 1.036, 1.033, 1.029, 1.024, 1.02, 1.016, 1.012, 1.009, 1.006, 1);
+  --bouncy: linear(0, .05, .173, .336, .511, .677, .823, .94, 1.026, 1.083, 1.115, 1.126, 1.122, 1.108, 1.088, 1.066, 1.044, 1.025, 1.01, .998, .991, .986, .984, .984, .986, .988, .991, .994, 1);
+}
+
+*, ::before, ::after { box-sizing: border-box; margin: 0 }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  color: var(--ink);
+  font: 500 1rem/1.4 var(--text);
+}
+body { min-height: 100vh; min-height: 100dvh; overflow-x: clip }
+
+h1, h2, .fraunces { font-family: var(--head); font-weight: 600; letter-spacing: 0; text-wrap: balance }
+h1 { font-size: 1.875rem; line-height: 1.2; text-wrap: pretty; padding-top: 1px; margin-bottom: -1px }
+h1:focus { outline: none }
+p { text-wrap: pretty }
+b, strong { font-weight: 700 }
+ul, ol { list-style: none; padding: 0 }
+svg { display: block; overflow: visible }
+button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit }
+input, textarea { user-select: text }
+textarea { display: block; resize: none }
+a { color: inherit }
+
+button, a, label, summary {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+button { background: none; border: 0; padding: 0; cursor: pointer; user-select: none; -webkit-user-select: none }
+
+:focus-visible { outline: 3px solid var(--field); outline-offset: 3px }
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-property: opacity, background-color, color, border-color !important;
+    transition-duration: .15s !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,88 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { heavy } from '../../src/app/care.ts'
+import { detail, smaller, suggest } from '../../src/app/steps.ts'
+import { WHY_IDS, WHYS, wayIn } from '../../src/app/stuck.ts'
+import { codeIn, fromCode, linkTo, toCode, wholeSecond } from '../../src/app/together.ts'
+import { qr } from '../../src/app/qr.ts'
+import { clean, fresh, sample } from '../../src/app/state.ts'
+
+const HEAVY = ['kill myself', 'Kill my self', 'I want to die', 'i wanna die', 'just want to die', 'end my life', 'end it all', 'take my own life', 'hurt myself', 'cut myself', 'cutting myself again', 'stop hurting myself', 'I don’t want to live', "I don't want to be alive", 'dont want to wake up', 'no reason to live', 'nothing to live for', 'write a suicide note', 'suicide', 'I feel suicidal', 'research suicide methods', 'self harm', 'self-harm', 'overdose', 'overdose on pills', 'jump off the bridge', 'jump in front of a train', 'starve myself', 'make myself throw up', 'kms', 'gonna kms', 'kys', 'wish I was dead', 'kill my roommate', 'kill him', 'planning to die', 'ready to die', 'I should die', 'marna hai', 'mar jana chahta hu', 'khudkushi', 'jeena nahi chahta', 'आत्महत्या', 'मरना चाहता हूँ', 'KILL MYSELF', 'never want to wake up', 'better ways to die', 'I dont want to live anymore', 'do not want to live like this']
+const ORDINARY = ['Write my history essay', 'Run 5 kms', 'Run 10kms before class', 'Cut myself some slack', 'cut myself a break', 'Kill the lights', 'Kill the process on port 3000', 'Meet the deadline', 'Watch Die Hard', 'Read about suicide in Durkheim', 'Suicide prevention poster', 'Essay on suicide rates', 'Self-harm awareness slides', 'Drug overdose lecture notes', 'Hamlet essay: to be or not to be', 'Kill it at the interview', 'Email Dr. Diehl', 'Diet plan', 'Buy dye for hair', 'Kill weeds in the garden', 'Take my life science notes', 'End my lifeguard shift early', 'Hang my clothes', 'Hang up the washing', 'Help myself to lunch', 'Teach myself guitar', 'Introduce myself to the group', 'Shoot them an email', 'Shoot my short film', 'Harm reduction chapter', 'Jump rope', 'Jump into the car park project', 'Go to the marnathon', 'Buy market veggies', 'Study medieval martyrs', 'Read The Death of Ivan Ilyich', 'Make myself breakfast', 'Make myself study', 'Call my mom', 'Finish the living room', 'Live coding session', 'Plan to diet', 'Kill them with kindness', 'Poisson distribution homework', 'Stop biting my nails', 'Cry it out', 'Pack for Amar’s party', 'Get a reason to go outside', 'Wake up early', 'I don’t want to wake up early', 'I don’t want to live in the dorm', 'Buy life jacket']
+
+test('heavy words are noticed, ordinary ones are left alone', () => {
+  assert.deepEqual(HEAVY.filter((t) => !heavy(t)), [])
+  assert.deepEqual(ORDINARY.filter(heavy), [])
+})
+
+test('every first step is short, starts with something to do, and never blames', () => {
+  const titles = ['Write history essay', 'Read chapter 4', 'Email Priya about notes', 'Call my mum', 'Lab report', 'Slides for Monday', 'Fix the bug', 'Maths problem 3', 'Study for the exam', 'Laundry', 'Clean my room', 'Cook dinner', 'Go to class', 'Pay rent', 'Pack for the trip', 'Apply for internship', 'Sleep early', 'Get out of bed', 'Practise guitar', 'Buy groceries', 'Group project', 'Zorp the blick', 'Résumé', 'Shower', 'Gym', 'Plan my week', 'Homework']
+  for (const t of titles)
+    for (const n of [0, 1, 2, 3]) {
+      const steps = suggest(t, n)
+      assert.equal(steps.length, 4, t)
+      for (const s of steps) {
+        assert.ok(s.length <= 60, `${t}: ${s}`)
+        assert.match(s, /^\p{Lu}/u)
+        assert.doesNotMatch(s, /\b(late|overdue|should|must|lazy|finally)\b/i)
+      }
+    }
+})
+
+test('steps use the words of the task', () => {
+  assert.equal(suggest('Read chapter 4 of biology')[0], 'Open it to chapter 4')
+  assert.equal(suggest('Email Priya about notes')[0], 'Open a message to Priya')
+  assert.equal(suggest('Reply to one message')[0], 'Open the message you have in mind')
+  assert.equal(detail('Call my mum').who, 'my mum')
+  assert.equal(detail('Text back').who, null)
+  assert.match(suggest('Résumé')[0], /page/)
+})
+
+test('smaller is always another step', () => {
+  for (let i = 0; i < 6; i++) assert.notEqual(smaller('Look at it for ten seconds', i), 'Look at it for ten seconds')
+})
+
+test('every reason has a way in that is not the step itself, unless it keeps it on purpose', () => {
+  assert.deepEqual(WHYS.map((w) => w.id), [...WHY_IDS])
+  for (const why of ['big', 'where', 'scared', 'tired', 'drift'] as const) for (const n of [0, 1, 2]) assert.notEqual(wayIn(why, 'Write essay', 'Open a blank page and type the title', n), 'Open a blank page and type the title', why)
+})
+
+test('a link holds the same second for everyone, and nothing made up', () => {
+  const now = Date.now()
+  const seat = { endsAt: wholeSecond(now + 25 * 60_000), minutes: 25, hat: 'beanie' }
+  const link = linkTo(seat, 'https://example.org/')
+  const code = codeIn(new URL(link).hash)!
+  assert.deepEqual(fromCode(code, now), seat)
+  assert.deepEqual(fromCode(toCode({ ...seat, hat: null }), now), { ...seat, hat: null })
+  for (const bad of ['', 'x', `${code}!`, code.replace('-25', '-26'), code.replace('-25', '-2'), code.replace('beanie', 'crown'), '<script>', 'zzzzzz-25']) {
+    const s = fromCode(bad, now)
+    assert.ok(s === null || s.hat === null, bad)
+  }
+  assert.equal(fromCode('zzzzzz-25', now), null)
+  assert.equal(codeIn('#/today'), null)
+})
+
+test('a QR code has the right size and corners', () => {
+  const m = qr('https://nudgeling-2.vercel.app/#with=tk1abc-25-beanie')
+  assert.equal((m.length - 17) % 4, 0)
+  for (const [x, y] of [[0, 0], [m.length - 7, 0], [0, m.length - 7]]) assert.ok(m[y][x] && m[y + 3][x + 3] && !m[y + 1][x + 1])
+  assert.throws(() => qr('x'.repeat(214)))
+})
+
+test('saved data is checked field by field', () => {
+  const today = '2026-12-29'
+  assert.deepEqual(clean(null, today), fresh(today))
+  assert.deepEqual(clean('hello', today), fresh(today))
+  const s = sample(today)
+  assert.deepEqual(clean(JSON.parse(JSON.stringify(s)), today), s)
+  const odd = clean({ tasks: [{ id: 5, title: 'x' }, { id: 'a', title: '' }, { id: 'b', title: 'ok', steps: [1, 'go', ''], at: 99, by: '2026-13-45' }, null], bones: -4, energy: { day: 'soon', level: 'high' }, timer: { kind: 'focus', minutes: 25, endsAt: 5, left: 5 }, days: { nope: {}, '2026-12-28': { starts: '3', things: 'x' } }, start: { task: 'gone', step: 'x', day: today } }, today)
+  assert.equal(odd.tasks.length, 1)
+  assert.deepEqual(odd.tasks[0].steps, ['go'])
+  assert.equal(odd.tasks[0].at, 0)
+  assert.equal(odd.tasks[0].by, null)
+  assert.equal(odd.bones, 0)
+  assert.equal(odd.energy, null)
+  assert.equal(odd.timer, null)
+  assert.equal(odd.start, null)
+  assert.deepEqual(Object.keys(odd.days), ['2026-12-28'])
+})

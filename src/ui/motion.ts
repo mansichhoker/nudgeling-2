@@ -1,0 +1,66 @@
+/** Shared rules for everything that moves. */
+
+const quiet = matchMedia('(prefers-reduced-motion: reduce)')
+/** True when the person asked their device for less motion. */
+export const still = () => quiet.matches
+
+export const EASE = {
+  /** things that arrive */
+  out: 'cubic-bezier(.22, 1, .36, 1)',
+  /** things that travel */
+  travel: 'cubic-bezier(.45, .05, .25, 1)',
+  spring: 'linear(0, .029, .103, .204, .317, .433, .545, .647, .736, .813, .876, .927, .965, .994, 1.014, 1.027, 1.035, 1.038, 1.038, 1.036, 1.033, 1.029, 1.024, 1.02, 1.016, 1.012, 1.009, 1.006, 1)',
+  bouncy: 'linear(0, .05, .173, .336, .511, .677, .823, .94, 1.026, 1.083, 1.115, 1.126, 1.122, 1.108, 1.088, 1.066, 1.044, 1.025, 1.01, .998, .991, .986, .984, .984, .986, .988, .991, .994, 1)',
+}
+
+export const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+export const clamp = (low: number, v: number, high: number) => Math.min(high, Math.max(low, v))
+
+/* ---------- one thing growing into another ---------- */
+
+const marks = new Map<string, { box: DOMRect; at: number }>()
+
+/** Remembers where something is, just before the screen changes. */
+export const leaveFrom = (key: string, el: Element | null) => {
+  if (el) marks.set(key, { box: el.getBoundingClientRect(), at: performance.now() })
+}
+
+/** Lets the new thing grow out of the place of the old one. */
+export function growFrom(key: string, el: HTMLElement | null, radius = 0) {
+  const mark = marks.get(key)
+  marks.delete(key)
+  if (!el || !mark || still() || performance.now() - mark.at > 600) return
+  const a = mark.box
+  const b = el.getBoundingClientRect()
+  if (!b.width || !b.height) return
+  el.animate(
+    [
+      { transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, borderRadius: `${radius}px` },
+      { transform: 'none' },
+    ],
+    { duration: 460, easing: EASE.spring },
+  )
+}
+
+/** The old screen stays for a moment as a picture, fading, while the new one is already in use. */
+export function leaveGhost(el: HTMLElement | null) {
+  if (!el || still()) return
+  document.querySelectorAll('.ghost').forEach((g) => g.remove())
+  const box = el.getBoundingClientRect()
+  const ghost = el.cloneNode(true) as HTMLElement
+  ghost.classList.add('ghost')
+  ghost.inert = true
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'))
+  ghost.querySelectorAll('iframe, audio').forEach((n) => n.remove())
+  Object.assign(ghost.style, { top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px` })
+  document.body.append(ghost)
+  const gone = ghost.animate(
+    [
+      { opacity: 1, transform: 'none' },
+      { opacity: 0, transform: 'none' },
+    ],
+    { duration: 170, easing: 'ease-out', fill: 'forwards' },
+  )
+  gone.finished.finally(() => ghost.remove()).catch(() => {})
+}
